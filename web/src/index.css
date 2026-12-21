@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+body { @apply bg-background text-foreground; }
+.hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
