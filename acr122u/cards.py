@@ -39,6 +39,8 @@ def save(name: str, dump: dict, overwrite: bool = False) -> dict:
         raise ValueError(f"a card named '{card_id}' already exists")
     if not dump.get("sectors"):
         raise ValueError("nothing to save: read a card first")
+    from .dumps import validate_dump
+    validate_dump(dump)
     DIR.mkdir(parents=True, exist_ok=True)
     rec = {"name": name.strip(), "savedAt": int(time.time()), "dump": dump}
     p.write_text(json.dumps(rec))

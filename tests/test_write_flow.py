@@ -106,3 +106,24 @@ def test_bin_roundtrip_and_format():
     assert all(x["ok"] for x in res)
     assert card.mem[4] == bytes(16) and card.mem[7].hex().upper() == "FFFFFFFFFFFFFF078069FFFFFFFFFFFF"
     assert card.mem[0] == bytes(16)  # block 0 untouched (it was zeros in the fake)
+
+
+def test_malformed_dumps_and_blocks_are_rejected():
+    from acr122u.reader import check_block
+    for bad in (-1, 256, 9999, True, "4"):
+        with pytest.raises(ValueError):
+            check_block(bad)
+    d = src_dump()
+    d["sectors"][1]["sector"] = 9999
+    with pytest.raises(ValueError, match="out of range"):
+        service.writable_blocks(d)
+    d = src_dump()
+    d["sectors"][2]["sector"] = 1
+    with pytest.raises(ValueError, match="twice"):
+        service.writable_blocks(d)
+    d = src_dump()
+    d["sectors"][1]["blocks"] = d["sectors"][1]["blocks"][:3]
+    with pytest.raises(ValueError, match="must have"):
+        service._source_maps(d)
+    with pytest.raises(ValueError):
+        ACR122U(FakeCard()).read_block(300)

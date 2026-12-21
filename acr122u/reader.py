@@ -29,6 +29,13 @@ class CardError(Exception):
     pass
 
 
+def check_block(block: int) -> int:
+    """MIFARE Classic has blocks 0..255 (4K). Anything else is a bug or hostile input."""
+    if not isinstance(block, int) or isinstance(block, bool) or not 0 <= block <= 255:
+        raise ValueError(f"block number out of range (0-255): {block!r}")
+    return block
+
+
 def sector_of(block: int) -> int:
     return block // 4 if block < 128 else 32 + (block - 128) // 16
 
@@ -127,6 +134,7 @@ class ACR122U:
         self._apdu([0xFF, 0x82, 0x00, slot, 0x06, *key], "load key")
 
     def authenticate(self, block: int, key: bytes, key_type: int = KEY_A) -> None:
+        check_block(block)
         if self._loaded != key:
             self.load_key(key)
             self._loaded = key
@@ -134,9 +142,11 @@ class ACR122U:
                    f"authenticate block {block}")
 
     def read_block(self, block: int) -> bytes:
+        check_block(block)
         return bytes(self._apdu([0xFF, 0xB0, 0x00, block, 0x10], f"read block {block}"))
 
     def write_block(self, block: int, data: bytes) -> None:
+        check_block(block)
         if len(data) != 16:
             raise ValueError("block data must be exactly 16 bytes")
         self._apdu([0xFF, 0xD6, 0x00, block, 0x10, *data], f"write block {block}")

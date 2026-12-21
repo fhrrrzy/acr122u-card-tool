@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import cards, dumps, keyfiles, mifare, service
-from .reader import ACR122U, CardError, KEY_A, KEY_B, is_trailer, sector_of
+from .reader import ACR122U, CardError, KEY_A, KEY_B, check_block, is_trailer, sector_of
 
 DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 class CardLock:
@@ -104,14 +104,14 @@ def api_dump(body):
 
 
 def api_read(body):
-    blk = int(body["block"])
+    blk = check_block(int(body["block"]))
     with ACR122U.connect() as r:
         r.authenticate(blk, _hex(body.get("key", "FFFFFFFFFFFF"), 6), KEY_B if body.get("keyType") == "B" else KEY_A)
         return {"block": blk, "data": r.read_block(blk).hex().upper()}
 
 
 def api_write(body):
-    blk, data = int(body["block"]), _hex(body["data"], 16)
+    blk, data = check_block(int(body["block"])), _hex(body["data"], 16)
     if blk == 0:
         raise ValueError("block 0 (manufacturer block) is never written")
     if is_trailer(blk) and not body.get("allowTrailer"):
@@ -135,6 +135,7 @@ def api_write_check(body):
 
 
 def api_verify(body):
+    dumps.validate_dump(body["dump"])
     keys = keyfiles.load_keys(body.get("keyfiles") or ["std.keys"])
     with ACR122U.connect() as r:
         res = service.verify_card(r, body["dump"], keys)

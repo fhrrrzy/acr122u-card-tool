@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from . import mifare
+from .dumps import validate_dump
 from .reader import (ACR122U, CardError, KEY_A, KEY_B, blocks_in_sector,
                      is_trailer, sector_of)
 
@@ -98,6 +99,7 @@ def dump_card(r: ACR122U, keys: list[str], sectors: int = 16, thorough: bool = F
 
 def writable_blocks(dump: dict) -> list[int]:
     """Blocks a write may touch: data blocks present in the dump (never block 0 or trailers)."""
+    validate_dump(dump)
     out = []
     for s in dump["sectors"]:
         for b, data in zip(blocks_in_sector(s["sector"]), s["blocks"]):
@@ -110,6 +112,7 @@ plan_write_dump = writable_blocks  # backwards-compatible name
 
 
 def _source_maps(dump: dict):
+    validate_dump(dump)
     data, keys = {}, {}
     for s in dump["sectors"]:
         keys[s["sector"]] = [k for k in (s.get("keyA"), s.get("keyB")) if k]

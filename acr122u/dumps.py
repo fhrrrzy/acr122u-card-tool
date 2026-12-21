@@ -12,6 +12,27 @@ from .reader import blocks_in_sector
 _HEX32 = re.compile(r"^[0-9A-Fa-f]{32}$")
 
 
+def validate_dump(dump: dict) -> dict:
+    """Reject malformed dumps before any of their block numbers reach the card."""
+    if not isinstance(dump, dict) or not isinstance(dump.get("sectors"), list) or not dump["sectors"]:
+        raise ValueError("invalid dump: no sectors")
+    seen = set()
+    for s in dump["sectors"]:
+        n = s.get("sector") if isinstance(s, dict) else None
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 <= n < 40:
+            raise ValueError(f"invalid dump: sector {n!r} out of range (0-39)")
+        if n in seen:
+            raise ValueError(f"invalid dump: sector {n} appears twice")
+        seen.add(n)
+        blocks = s.get("blocks")
+        if not isinstance(blocks, list) or len(blocks) != len(blocks_in_sector(n)):
+            raise ValueError(f"invalid dump: sector {n} must have {len(blocks_in_sector(n))} blocks")
+        for b in blocks:
+            if b is not None and not (isinstance(b, str) and _HEX32.match(b)):
+                raise ValueError(f"invalid dump: sector {n} has a block that is not 32 hex characters")
+    return dump
+
+
 def to_mct(dump: dict) -> str:
     lines = []
     for s in dump["sectors"]:
@@ -42,6 +63,7 @@ def from_mct(text: str) -> dict:
             raise ValueError(f"bad line: {line[:40]!r}")
     if not sectors:
         raise ValueError("empty dump")
+    validate_dump({"sectors": sectors})
     for s in sectors:
         if len(s["blocks"]) != len(blocks_in_sector(s["sector"])):
             raise ValueError(f"sector {s['sector']} has {len(s['blocks'])} blocks")
