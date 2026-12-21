@@ -69,7 +69,7 @@ export default function SaveDialog({ open, onOpenChange, dump, cards, onSaved, t
             {mode === "replace" && err && <Note status="danger" className="" title="Could not save">{err}</Note>}
           </Modal.Body>
           <Modal.Footer>
-            <Button slot="close" variant="tertiary" isDisabled={pending}>Not now</Button>
+            <Button slot="close" variant="tertiary" isDisabled={pending}>Cancel</Button>
             <Button variant={mode === "replace" ? "danger" : "primary"} isPending={pending} isDisabled={mode === "new" && !name.trim()} onPress={save}>
               {mode === "replace" ? `Replace “${existing?.name}”` : "Save card"}
             </Button>

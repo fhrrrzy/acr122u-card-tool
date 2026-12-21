@@ -1,3 +1,4 @@
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { Alert, AlertDialog, Button } from "@heroui/react";
 
 export const ErrorBox = ({ error }) =>
@@ -55,3 +56,25 @@ export const Step = ({ n, title, children, done }) => (
     <span className="font-medium">{title}</span>{children}
   </div>
 );
+
+const ToastCtx = createContext(() => {});
+export const useToast = () => useContext(ToastCtx);
+
+/** Small status message in the corner, e.g. “Saved ‘Office door’”. Disappears by itself. */
+export function ToastProvider({ children }) {
+  const [msg, setMsg] = useState(null);
+  const timer = useRef();
+  const notify = useCallback((text) => {
+    setMsg(text); clearTimeout(timer.current); timer.current = setTimeout(() => setMsg(null), 4000);
+  }, []);
+  return (
+    <ToastCtx.Provider value={notify}>
+      {children}
+      <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-50">
+        {msg && <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-border bg-overlay px-4 py-3 text-sm shadow-lg">
+          <span className="text-success" aria-hidden>✓</span>{msg}
+          <button onClick={() => setMsg(null)} aria-label="Dismiss" className="ml-2 text-muted hover:text-foreground">×</button></div>}
+      </div>
+    </ToastCtx.Provider>
+  );
+}

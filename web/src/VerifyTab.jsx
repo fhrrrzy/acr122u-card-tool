@@ -58,6 +58,7 @@ export default function VerifyTab({ status, cards, session, setSession, writeFro
 
   return (
     <div className="mt-4 flex flex-col gap-4">
+      <p className="text-sm text-muted">Checks each card you place against a saved source card and shows which are exact copies. Nothing is written here.</p>
       <Card>
         <Card.Header><Step n={1} title="Choose the source card" done={!!source} />
           <Card.Description className="ml-8">Cards you place next are compared with it, block by block (data blocks only).</Card.Description></Card.Header>

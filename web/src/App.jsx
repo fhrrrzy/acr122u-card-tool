@@ -10,8 +10,13 @@ import CardsTab from "./CardsTab";
 import ToolsTab from "./ToolsTab";
 import KeysTab from "./KeysTab";
 import CommandPalette from "./CommandPalette";
+import { ToastProvider } from "./ui";
 
 export default function App() {
+  return <ToastProvider><AppInner /></ToastProvider>;
+}
+
+function AppInner() {
   const status = useStatus();
   const [tab, setTab] = useState("read");
   const [lastRead, setLastRead] = useState(null);   // {dump, saved: summary|null}

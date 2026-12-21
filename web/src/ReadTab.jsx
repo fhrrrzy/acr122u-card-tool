@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Card, Chip, Switch } from "@heroui/react";
 import { api, download, spaced } from "./api";
 import { useAction, usePersisted } from "./hooks";
-import { ErrorBox, Note } from "./ui";
+import { ErrorBox, Note, useToast } from "./ui";
 import LiveCard from "./LiveCard";
 import DumpView from "./DumpView";
 import SaveDialog from "./SaveDialog";
@@ -14,6 +14,7 @@ export default function ReadTab({ pendingRead, clearPendingRead, status, events,
   const [autoRead, setAutoRead] = usePersisted("autoRead", false);
   const [thorough, setThorough] = usePersisted("thorough", false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const notify = useToast();
   const lastUid = useRef(null);
   const uid = status.card?.uid;
 
@@ -108,7 +109,7 @@ export default function ReadTab({ pendingRead, clearPendingRead, status, events,
       )}
 
       <SaveDialog open={saveOpen} onOpenChange={setSaveOpen} dump={dump} cards={cards}
-        onSaved={(r) => { setLastRead({ dump, saved: r }); reloadCards(); }} />
+        onSaved={(r) => { setLastRead({ dump, saved: r }); reloadCards(); notify(`Saved “${r.name}”`); }} />
     </div>
   );
 }

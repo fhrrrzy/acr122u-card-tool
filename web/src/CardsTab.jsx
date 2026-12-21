@@ -3,7 +3,7 @@ import { Button, Card, Checkbox, Chip, FieldError, Input, Label, Modal, TextFiel
 import { api, download, downloadHex, fileHex, spaced } from "./api";
 import { sectorBlocks, isTrailer } from "./api";
 import { useAction } from "./hooks";
-import { ConfirmDialog, Empty, ErrorBox, when } from "./ui";
+import { ConfirmDialog, Empty, ErrorBox, Note, useToast, when } from "./ui";
 import DumpView from "./DumpView";
 import SaveDialog from "./SaveDialog";
 
@@ -35,7 +35,11 @@ function RenameDialog({ card, onClose, onDone }) {
   );
 }
 
-export default function CardsTab({ cards, reloadCards, writeFrom, view, setView }) {
+export default function CardsTab({ cards, reloadCards, writeFrom, view, setView, go }) {
+  const notify = useToast();
+  const [dragging, setDragging] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [binNote, setBinNote] = useState(null);
   const [detail, setDetail] = useState(null);       // {card, dump}
   const [compare, setCompare] = useState([]);       // ids ticked for comparison
   const [diff, setDiff] = useState(null);           // {a, b, aDump, bDump, blocks}
@@ -74,7 +78,7 @@ export default function CardsTab({ cards, reloadCards, writeFrom, view, setView 
   const [exportBin, , binErr] = useAction(async (c) => {
     const d = detail?.card.id === c.id ? (draft || detail.dump) : (await api("cards/get", { id: c.id })).dump;
     const r = await api("export-bin", { dump: d });
-    if (r.missing) window.alert(`${r.missing} block(s) were not readable and are filled with zeros in the .bin file.`);
+    setBinNote(r.missing ? `${r.missing} block(s) were not readable and are filled with zeros in the .bin file.` : null);
     downloadHex(`${c.name}.bin`, r.hex);
   });
   const applyEdit = (block, hex) => {
@@ -117,17 +121,18 @@ export default function CardsTab({ cards, reloadCards, writeFrom, view, setView 
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)} pending={deletingNow} onConfirm={del}
         title={`Delete “${deleting?.name}”?`} confirmLabel="Delete card">
         <p>The saved data of this card (UID <span className="hex">{spaced(deleting?.uid || "")}</span>) is removed from this computer.</p>
-        <p className="text-muted">The physical card is not affected. This can’t be undone; export it as .mct first if you may need it.</p>
+        <p className="text-muted">The physical card is not affected. This can’t be undone.</p>
+        <div><Button size="sm" variant="secondary" onPress={() => deleting && exportIt(deleting)}>Export .mct first</Button></div>
       </ConfirmDialog>
       <SaveDialog open={!!imported} onOpenChange={(o) => !o && setImported(null)} dump={imported} cards={cards}
-        title="Import this dump as a card?" onSaved={() => { reloadCards(); setImported(null); }} />
+        title="Import this dump as a card?" onSaved={(r) => { reloadCards(); setImported(null); notify(`Imported “${r.name}”`); }} />
     </>);
 
   if (detail) {
     const c = detail.card;
     return (
       <div className="mt-4 flex flex-col gap-4">
-        <div><Button size="sm" variant="ghost" onPress={() => { if (draft && !window.confirm("Discard your unsaved edits?")) return; discard(); setDetail(null); }}>← All saved cards</Button></div>
+        <div><Button size="sm" variant="ghost" onPress={() => { if (draft) setLeaveOpen(true); else setDetail(null); }}>← All saved cards</Button></div>
         <Card><Card.Content className="flex flex-row flex-wrap items-center gap-3">
           <div className="mr-auto"><div className="text-lg font-semibold">{c.name}</div>
             <div className="hex text-xs text-muted">{c.type || "Card"} · UID {spaced(c.uid || "")} · saved {when(c.savedAt)} · {c.sectorsRead}/{c.sectors} sectors</div></div>
@@ -142,6 +147,10 @@ export default function CardsTab({ cards, reloadCards, writeFrom, view, setView 
           </Card.Content></Card>)}
         <p className="text-xs text-muted">Select a block to see its details. You can edit any block there; edits are saved only when you press “Save changes”.</p>
         <DumpView dump={draft || detail.dump} highlight={edited} onEdit={applyEdit} />
+        <ConfirmDialog open={leaveOpen} onOpenChange={setLeaveOpen} onConfirm={() => { discard(); setDetail(null); setLeaveOpen(false); }}
+          title="Discard your unsaved edits?" confirmLabel="Discard edits">
+          <p>{edited.size} edited block{edited.size === 1 ? "" : "s"} will be lost. The saved card stays as it was.</p>
+        </ConfirmDialog>
         <ConfirmDialog open={saveEdits} onOpenChange={setSaveEdits} pending={persisting} onConfirm={persist}
           title={`Overwrite “${c.name}” with your edits?`} confirmLabel="Save changes">
           <p>The saved card is replaced by the edited version ({edited.size} block{edited.size === 1 ? "" : "s"} changed).</p>
@@ -166,7 +175,11 @@ export default function CardsTab({ cards, reloadCards, writeFrom, view, setView 
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-3">
+    <div className={`relative mt-4 flex flex-col gap-3 rounded-xl ${dragging ? "outline-2 outline-dashed outline-accent" : ""}`}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) importFile(f); }}>
+      {dragging && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-accent/10 text-lg font-medium">Drop to import</div>}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" onPress={() => fileRef.current.click()}>Import .mct / .bin file…</Button>
         <input ref={fileRef} type="file" hidden accept=".mct,.txt,.dump,.bin,.dmp" onChange={(e) => { e.target.files[0] && importFile(e.target.files[0]); e.target.value = ""; }} />
@@ -175,7 +188,8 @@ export default function CardsTab({ cards, reloadCards, writeFrom, view, setView 
           : <span className="text-sm text-muted">Tick two cards to compare them.</span>)}
       </div>
       <ErrorBox error={err} />
-      {!cards.length && <Card><Card.Content><Empty title="No saved cards yet">Read a card and save it when asked, or import a .mct dump file (the format MIFARE Classic Tool uses).</Empty></Card.Content></Card>}
+      {binNote && <Note status="warning" className="" title="Exported with gaps">{binNote}</Note>}
+      {!cards.length && <Card><Card.Content><Empty title="No saved cards yet" action={<div className="flex gap-2"><Button size="sm" onPress={() => go("read")}>+ Read a card</Button><Button size="sm" variant="secondary" onPress={() => fileRef.current.click()}>Import a file…</Button></div>}>Read a card and save it when asked, or import a .mct / .bin dump file (drop it anywhere on this page).</Empty></Card.Content></Card>}
       {cards.map((c) => (
         <Card key={c.id}>
           <Card.Content className="flex flex-row flex-wrap items-center gap-3">
